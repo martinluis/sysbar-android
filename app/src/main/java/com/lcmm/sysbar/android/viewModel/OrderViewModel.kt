@@ -17,9 +17,13 @@ class OrderViewModel : ViewModel() {
 
 
     private val orderService = RetrofitClient.orderService
+    private val printService = RetrofitClient.printService
 
     private val _orderState = MutableStateFlow<Result<Order>?>(null)
     val orderState: StateFlow<Result<Order>?> get() = _orderState
+
+    private val _printStatus = MutableStateFlow<Result<Unit>?>(null)
+    val printStatus: StateFlow<Result<Unit>?> get() = _printStatus
 
     // LiveData to hold the list of tables
     val orderLiveData = MutableLiveData<Order>()
@@ -79,4 +83,24 @@ class OrderViewModel : ViewModel() {
     }
 
 
+    fun printTicket(orderId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = printService.printTicket(orderId)
+                if (response.isSuccessful) {
+                    _printStatus.value = Result.success(Unit)
+                } else {
+                    // You can use your ErrorHandler or create a custom exception
+                    _printStatus.value = Result.failure(Exception("Server error: ${response.code()}"))
+                }
+            } catch (e: Exception) {
+                _printStatus.value = Result.failure(e)
+            }
+        }
+    }
+
+
+    fun resetPrintStatus() {
+        _printStatus.value = null
+    }
 }

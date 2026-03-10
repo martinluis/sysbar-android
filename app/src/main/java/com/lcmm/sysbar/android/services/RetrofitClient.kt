@@ -72,4 +72,8 @@ object RetrofitClient {
     val preparationQueueService: PreparationQueueService by lazy {
         retrofit.create(PreparationQueueService::class.java)
     }
+
+    val printService: PrintService by lazy {
+        retrofit.create(PrintService::class.java)
+    }
 }

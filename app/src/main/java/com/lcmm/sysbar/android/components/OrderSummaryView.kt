@@ -22,6 +22,7 @@ import com.lcmm.sysbar.android.utils.StringUtils
 import com.lcmm.sysbar.android.utils.ViewUtils
 import com.lcmm.sysbar.android.viewModel.OrderSummaryViewModel
 import java.math.BigDecimal
+import androidx.core.content.withStyledAttributes
 
 
 class OrderSummaryView@JvmOverloads constructor(
@@ -61,10 +62,10 @@ class OrderSummaryView@JvmOverloads constructor(
         orderFooter =  findViewById(R.id.orderFooter)
         orderSummary =  findViewById(R.id.orderSummary)
 
-        val args = context.obtainStyledAttributes(attrs, R.styleable.OrderSummaryView, defStyleAttr, 0)
-        isReadOnly = attributes.getBoolean(R.styleable.CustomView_isRound, false)
+        context.withStyledAttributes(attrs, R.styleable.OrderSummaryView, defStyleAttr, 0) {
+            isReadOnly = attributes.getBoolean(R.styleable.CustomView_isRound, false)
 
-        args.recycle()
+        }
         initListeners()
         initViewModel()
     }

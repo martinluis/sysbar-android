@@ -7,12 +7,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.components.OrderSummaryActionsListener
 import com.lcmm.sysbar.android.databinding.FragmentOrderBinding
 import com.lcmm.sysbar.android.enums.OrderStatus
@@ -99,17 +101,20 @@ class OrderFragment : Fragment() {
             }
         }
         binding.orderSummaryView.setOrderSummaryActionsListener(orderSummaryViewListener)
+        binding.printTicketButton.setOnClickListener {
+            order?.id?.let { orderId -> orderViewModel.printTicket(orderId) }
+        }
     }
 
     /**
      *
      */
     private fun initObservers() {
-        orderViewModel.orderLiveData.observe(requireActivity()) { order ->
+        orderViewModel.orderLiveData.observe(viewLifecycleOwner) { order ->
             initView(order)
         }
 
-        orderViewModel.errorLiveData.observe(requireActivity()) { error ->
+        orderViewModel.errorLiveData.observe(viewLifecycleOwner) { error ->
             if (error.errorCodes != null && error.errorCodes!!.isNotEmpty()) {
                 if (error.errorCodes!!.contains("table.without.active.order")){
                     val order = createEmptyOrder()
@@ -118,12 +123,12 @@ class OrderFragment : Fragment() {
             }
         }
 
-        tableViewModel.tableLiveData.observe(requireActivity()) { table ->
+        tableViewModel.tableLiveData.observe(viewLifecycleOwner) { table ->
             this.table = table
             orderViewModel.getByTable( table.id!! )
         }
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             orderViewModel.orderState.collect { result ->
                 result?.onSuccess { order ->
                     initView(order)
@@ -142,6 +147,17 @@ class OrderFragment : Fragment() {
             binding.orderSummaryView.addItem(orderItem)
         }
 
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            orderViewModel.printStatus.collect { result ->
+                result?.onSuccess {
+                    showPrintMessage()
+                }?.onFailure { error ->
+                    Toast.makeText(context, "Print Failed: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
         // Call to services after init the observers
         tableViewModel.getTable(args.tableId)
     }
@@ -151,8 +167,39 @@ class OrderFragment : Fragment() {
      */
     private fun createEmptyOrder(): Order{
         val user = localStorageService.getActiveUser()
-        val order = Order(null, user!!,this.table!!, mutableListOf() ,OrderType.LOCAL, OrderStatus.ACTIVE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)
-        return order
+        return Order(null, user!!,this.table!!, mutableListOf() ,OrderType.LOCAL, OrderStatus.ACTIVE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)
     }
+
+
+    private fun showPrintMessage() {
+        val snackbar = com.google.android.material.snackbar.Snackbar.make(
+            binding.root,
+            "El ticket se ha impreso",
+            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
+        )
+
+        snackbar.setBackgroundTint(ContextCompat.getColor(requireContext(), R.color.success))
+        snackbar.setTextColor(android.graphics.Color.WHITE)
+
+        val view = snackbar.view
+        // SAFE CAST to avoid the LinearLayout crash
+        val params = view.layoutParams as? ViewGroup.MarginLayoutParams
+
+        params?.let {
+            // If the root is LinearLayout, gravity is handled differently,
+            // but we can at least try to set margins or center it if possible.
+            // For true Top/Center, consider wrapping your fragment_order.xml in a FrameLayout.
+            if (it is android.widget.FrameLayout.LayoutParams) {
+                it.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                it.width = ViewGroup.LayoutParams.WRAP_CONTENT
+                it.topMargin = 0
+            }
+            view.layoutParams = it
+        }
+
+        snackbar.show()
+        orderViewModel.resetPrintStatus()
+    }
+
 
 }
