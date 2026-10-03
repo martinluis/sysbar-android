@@ -8,10 +8,10 @@ import retrofit2.http.Path
 
 interface PreparationQueueService {
 
-    @GET("preparationQueue/findActive")
+    @GET("preparationOrder/findActive")
     suspend fun getActives(): List<PreparationQueue>
 
-    @PUT("preparationQueue/{id}/finish")
+    @PUT("preparationOrder/{id}/finish")
     suspend fun finish(@Path("id") id: Long): Response<Unit>
 
 }

@@ -12,6 +12,7 @@ import com.lcmm.sysbar.android.MainActivity
 import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.databinding.FragmentHomeBinding
 import com.lcmm.sysbar.android.enums.Role
+import com.lcmm.sysbar.android.models.User
 import com.lcmm.sysbar.android.navigateForward
 import com.lcmm.sysbar.android.services.LocalStorageService
 import com.lcmm.sysbar.android.utils.SecurityUtils
@@ -23,6 +24,26 @@ class HomeFragment : Fragment() {
 
     private lateinit var localStorageService: LocalStorageService
     private lateinit var navController: NavController
+
+    object MenuPermissions {
+        val TABLES = setOf(
+            Role.WAITER,
+            Role.ADMIN,
+            Role.MANAGER
+        )
+
+        val KITCHEN = setOf(
+            Role.KITCHENER,
+            Role.ADMIN,
+            Role.MANAGER
+        )
+
+        val BAR = setOf(
+            Role.BARTENDER,
+            Role.ADMIN,
+            Role.MANAGER
+        )
+    }
 
     /**
      *
@@ -43,17 +64,27 @@ class HomeFragment : Fragment() {
         localStorageService = LocalStorageService(requireContext())
         val user = localStorageService.getActiveUser()
         (activity as MainActivity).updateUserInfo(user!!)
-        binding.tablesItem.visibility = if (SecurityUtils.hasPermissions(user.roles, Role.CASHIER)) View.VISIBLE else View.GONE
+        configureMenuPermissions(user.roles)
+    }
+
+
+    private fun configureMenuPermissions(roles: Set<Role>) {
+        binding.tablesItem.visibility = if (SecurityUtils.hasPermissions(roles, MenuPermissions.TABLES)) View.VISIBLE else View.GONE
+        binding.kitchenItem.visibility = if (SecurityUtils.hasPermissions(roles, MenuPermissions.KITCHEN)) View.VISIBLE else View.GONE
+        binding.barItem.visibility = if (SecurityUtils.hasPermissions(roles, MenuPermissions.BAR)) View.VISIBLE else View.GONE
     }
 
     /**
-     *
+     * Initializes the listeners for the UI elements.
      */
     private fun initListeners() {
         binding.tablesItem.setOnClickListener {
             navController.navigateForward(R.id.action_homeFragment_to_tablesFragment, null)
         }
         binding.kitchenItem.setOnClickListener {
+            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, null)
+        }
+        binding.barItem.setOnClickListener {
             navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, null)
         }
     }
