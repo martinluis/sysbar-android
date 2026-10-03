@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
      *
      */
     fun updateUserInfo(user: User){
-        binding.userText.text =getString(R.string.home_active_user, user.name);
+        binding.userText.text = getString(R.string.home_active_user, user.name);
     }
 
     /**

@@ -82,10 +82,10 @@ class AccessFragment : Fragment() {
      *
      */
     private fun initObservers() {
-        userViewModel.userLiveData.observe(requireActivity()) { user ->
+        userViewModel.userLiveData.observe(viewLifecycleOwner) { user ->
             handleResponseUserAccess(user)
         }
-        userViewModel.errorLiveData.observe(requireActivity()) { error ->
+        userViewModel.errorLiveData.observe(viewLifecycleOwner) { error ->
             handleResponseError(error)
         }
 
@@ -98,7 +98,9 @@ class AccessFragment : Fragment() {
         binding.accessMsgText.visibility = View.GONE
         user.let {
             localStorageService.setActiveUser(user)
-            navController.navigateForward(R.id.action_accessFragment_to_homeFragment,null)
+            if (navController.currentDestination?.id == R.id.accessFragment) {
+                navController.navigateForward(R.id.action_accessFragment_to_homeFragment, null)
+            }
         }
     }
 
