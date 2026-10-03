@@ -13,20 +13,51 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.lang.reflect.Type
 import java.time.LocalDateTime
 
-object RetrofitClient {
+class RetrofitClient(context: Context) {
 
     //private const val BASE_URL = "http://192.168.1.68:8080/sysbar/api/"
-    private const val BASE_URL = "http://10.0.2.2:8080/sysbar/api/"
-    private const val API_KEY = "Us73mPtWRFhtcqm57Jf7VI5pmsT7KzN5kM5mYJDZn2sdp0zerPy3Zu06z36KelX1"
-    private lateinit var localStorage: LocalStorageService
+    private val localStorage = LocalStorageService(context.applicationContext)
 
-    /**
-     * Initializes the Retrofit client with the given context.
-     */
-    fun init(context: Context) {
-        localStorage = LocalStorageService(context.applicationContext)
+    companion object {
+        private const val BASE_URL = "http://10.0.2.2:8080/sysbar/api/"
+        private const val API_KEY = "Us73mPtWRFhtcqm57Jf7VI5pmsT7KzN5kM5mYJDZn2sdp0zerPy3Zu06z36KelX1"
+        private var instance: RetrofitClient? = null
+
+        /**
+         * Initializes the Retrofit client singleton with the given context.
+         */
+        fun init(context: Context) {
+            if (instance == null) {
+                instance = RetrofitClient(context)
+            }
+        }
+
+        /**
+         * Returns the initialized RetrofitClient singleton instance.
+         */
+        fun getInstance(): RetrofitClient {
+            return instance ?: throw IllegalStateException("RetrofitClient not initialized. Call init(context) first.")
+        }
+
+        // --- Convenience properties to maintain backward compatibility ---
+        val userService: UserService
+            get() = getInstance().userService
+
+        val tableService: TableService
+            get() = getInstance().tableService
+
+        val orderService: OrderService
+            get() = getInstance().orderService
+
+        val productService: ProductService
+            get() = getInstance().productService
+
+        val preparationQueueService: PreparationQueueService
+            get() = getInstance().preparationQueueService
+
+        val printService: PrintService
+            get() = getInstance().printService
     }
-
 
     /**
      * Interceptor to add the API key to every request's header.
@@ -51,17 +82,19 @@ object RetrofitClient {
     /**
      * Creates a Gson instance with a custom deserializer for LocalDateTime.
      */
-    val gson: Gson? = GsonBuilder()
-        .registerTypeAdapter(LocalDateTime::class.java, object : JsonDeserializer<LocalDateTime> {
-            override fun deserialize(
-                json: JsonElement?,
-                typeOfT: Type?,
-                context: JsonDeserializationContext?
-            ): LocalDateTime {
-                return LocalDateTime.parse(json?.asString) // Parse the string to LocalDateTime
-            }
-        })
-        .create()
+    private val gson: Gson by lazy {
+        GsonBuilder()
+            .registerTypeAdapter(LocalDateTime::class.java, object : JsonDeserializer<LocalDateTime> {
+                override fun deserialize(
+                    json: JsonElement?,
+                    typeOfT: Type?,
+                    context: JsonDeserializationContext?
+                ): LocalDateTime {
+                    return LocalDateTime.parse(json?.asString) // Parse the string to LocalDateTime
+                }
+            })
+            .create()
+    }
 
     /**
      * Builds the Retrofit instance with the base URL, client, and Gson converter.
@@ -70,7 +103,7 @@ object RetrofitClient {
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(client)  // Attach the client with interceptor and ApiKey
-            .addConverterFactory(GsonConverterFactory.create(gson!!))
+            .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
     }
 
