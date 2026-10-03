@@ -37,7 +37,7 @@ class OrderProcessFragment : Fragment() {
     private var type: String? = null
 
     /**
-     *
+     * Inflate the view
      */
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentProcessOrderBinding.inflate(inflater, container, false)
@@ -45,7 +45,7 @@ class OrderProcessFragment : Fragment() {
     }
 
     /**
-     *
+     * Initialize UI after view creation
      */
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -53,6 +53,8 @@ class OrderProcessFragment : Fragment() {
         (activity as AppCompatActivity).supportActionBar?.show()
         initView()
         initObservers()
+        // Fetch initial data
+        preparationQueueViewModel.fetchActives()
     }
 
     /**
@@ -65,14 +67,14 @@ class OrderProcessFragment : Fragment() {
 
 
     /**
-     * Group PreparationQueue items to generate a PreparationQueueSummary base on the order ID
+     * Group PreparationQueue items to generate a PreparationQueueSummary based on the order ID
      */
     private fun initView(preparationQueueList: MutableList<PreparationQueue>) {
         val preparationQueueSummaryList: MutableList<PreparationQueueSummary> = mutableListOf()
         val sortedList = preparationQueueList
             .filter { it.productType == ProductType.valueOf(type!!) }
             .sortedBy { it.createdAt }
-        val groupedByOrderMap = sortedList .groupBy { it.orderId }
+        val groupedByOrderMap = sortedList.groupBy { it.orderId }
 
         for ((orderId, items) in groupedByOrderMap) {
             val item = items[0]
@@ -92,30 +94,35 @@ class OrderProcessFragment : Fragment() {
             preparationQueueSummaryList.add(preparationQueueSummary)
         }
 
-        // Adapter for the list of PreparationQueue by Order
-        preparationQueueSummaryAdapter = PreparationQueueSummaryAdapter(preparationQueueSummaryList, selectedIndex) { itemView, index ->
-            selectedIndex = index
-            val preparationQueueSummary = preparationQueueSummaryList[index]
-            initPreparationQueueDetailsView(preparationQueueSummary)
-            itemView.markAsSelected()
+        // Create or update the adapter for the list of PreparationQueue by Order
+        if (!::preparationQueueSummaryAdapter.isInitialized) {
+            preparationQueueSummaryAdapter = PreparationQueueSummaryAdapter(preparationQueueSummaryList, selectedIndex) { itemView, index ->
+                selectedIndex = index
+                val preparationQueueSummary = preparationQueueSummaryList[index]
+                initPreparationQueueDetailsView(preparationQueueSummary)
+                itemView.markAsSelected()
+            }
+            binding.preparationQueueSummaryList.layoutManager = LinearLayoutManager(context)
+            binding.preparationQueueSummaryList.adapter = preparationQueueSummaryAdapter
+        } else {
+            // Update existing adapter data
+            preparationQueueSummaryAdapter.updateData(preparationQueueSummaryList)
+            preparationQueueSummaryAdapter.notifyDataSetChanged()
         }
 
-        binding.preparationQueueSummaryList.layoutManager = LinearLayoutManager(context)
-        binding.preparationQueueSummaryList.adapter = preparationQueueSummaryAdapter
-
         if (preparationQueueSummaryList.isNotEmpty()) {
-            if (preparationQueueSummaryList.size < selectedIndex) {
+            if (preparationQueueSummaryList.size <= selectedIndex) {
                 selectedIndex = 0
             }
             this.binding.preparationQueueDetailsContainer.visibility = View.VISIBLE
-            initPreparationQueueDetailsView( preparationQueueSummaryList[selectedIndex] )
+            initPreparationQueueDetailsView(preparationQueueSummaryList[selectedIndex])
         } else {
             this.binding.preparationQueueDetailsContainer.visibility = View.INVISIBLE
         }
     }
 
     /**
-     *
+     * Initialize observers with proper lifecycle awareness and auto-refresh management
      */
     @SuppressLint("NotifyDataSetChanged")
     private fun initObservers() {
@@ -132,7 +139,23 @@ class OrderProcessFragment : Fragment() {
             }
         }
 
+        // Observer for errors
+        preparationQueueViewModel.errorLiveData.observe(requireActivity()) { _ ->
+            // Handle errors appropriately (e.g., show toast, log, etc.)
+            // You can add error handling UI here if needed
+        }
+
+        // Start auto-refresh of preparation queue (5 seconds interval)
         preparationQueueViewModel.startAutoRefresh(5000L)
+    }
+
+    /**
+     * Stop auto-refresh when fragment is destroyed to prevent memory leaks
+     */
+    override fun onDestroyView() {
+        super.onDestroyView()
+        preparationQueueViewModel.stopAutoRefresh()
+        _binding = null
     }
 
     /**
@@ -177,6 +200,13 @@ class PreparationQueueSummaryAdapter( private var items: MutableList<Preparation
 
     // ViewHolder that holds the reference to the custom view
     class PreparationQueueSummaryViewHolder(val preparationQueueSummaryItemView: PreparationQueueSummaryItemView) : RecyclerView.ViewHolder(preparationQueueSummaryItemView)
+
+    /**
+     * Update adapter data without recreating the adapter
+     */
+    fun updateData(newItems: MutableList<PreparationQueueSummary>) {
+        this.items = newItems
+    }
 
     /**
      *
