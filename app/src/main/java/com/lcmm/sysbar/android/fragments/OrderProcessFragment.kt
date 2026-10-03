@@ -17,6 +17,7 @@ import com.lcmm.sysbar.android.components.PreparationQueueItemView
 import com.lcmm.sysbar.android.components.PreparationQueueSummaryItemView
 import com.lcmm.sysbar.android.databinding.FragmentProcessOrderBinding
 import com.lcmm.sysbar.android.enums.OrderType
+import com.lcmm.sysbar.android.enums.ProductType
 import com.lcmm.sysbar.android.fragments.PreparationQueueSummaryAdapter.PreparationQueueSummaryViewHolder
 import com.lcmm.sysbar.android.models.PreparationQueue
 import com.lcmm.sysbar.android.models.PreparationQueueSummary
@@ -32,18 +33,26 @@ class OrderProcessFragment : Fragment() {
     private lateinit var navController: NavController
     private lateinit var preparationQueueAdapter: PreparationQueueAdapter
     private lateinit var preparationQueueSummaryAdapter: PreparationQueueSummaryAdapter
-
     private var selectedIndex = 0
+    private var type: String? = null
 
     /**
      *
      */
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentProcessOrderBinding.inflate(inflater, container, false)
-        (activity as AppCompatActivity?)!!.supportActionBar!!.show()
+        return this.binding.root
+    }
+
+    /**
+     *
+     */
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        type = arguments?.getString("type")
+        (activity as AppCompatActivity).supportActionBar?.show()
         initView()
         initObservers()
-        return this.binding.root
     }
 
     /**
@@ -60,7 +69,9 @@ class OrderProcessFragment : Fragment() {
      */
     private fun initView(preparationQueueList: MutableList<PreparationQueue>) {
         val preparationQueueSummaryList: MutableList<PreparationQueueSummary> = mutableListOf()
-        val sortedList = preparationQueueList.sortedBy { it.createdAt }
+        val sortedList = preparationQueueList
+            .filter { it.productType == ProductType.valueOf(type!!) }
+            .sortedBy { it.createdAt }
         val groupedByOrderMap = sortedList .groupBy { it.orderId }
 
         for ((orderId, items) in groupedByOrderMap) {

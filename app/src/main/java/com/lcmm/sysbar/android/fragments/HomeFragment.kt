@@ -82,10 +82,16 @@ class HomeFragment : Fragment() {
             navController.navigateForward(R.id.action_homeFragment_to_tablesFragment, null)
         }
         binding.kitchenItem.setOnClickListener {
-            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, null)
+            val bundle = Bundle().apply {
+                putString("type", "FOOD")
+            }
+            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, bundle)
         }
         binding.barItem.setOnClickListener {
-            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, null)
+            val bundle = Bundle().apply {
+                putString("type", "DRINK")
+            }
+            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, bundle)
         }
     }
 

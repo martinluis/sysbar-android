@@ -24,7 +24,11 @@
             app:destination="@id/tablesFragment" />
         <action
             android:id="@+id/action_homeFragment_to_orderProcessFragment"
-            app:destination="@id/orderProcessFragment" />
+            app:destination="@id/orderProcessFragment">
+            <argument
+                android:name="type"
+                app:argType="string" />
+        </action>
     </fragment>
     <fragment
         android:id="@+id/tablesFragment"

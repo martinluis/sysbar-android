@@ -33,11 +33,11 @@ class MainActivity : AppCompatActivity() {
         }
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
 
+        RetrofitClient.init(this)
         this.initNavigation()
         this.initToolbar()
         this.initDrawer()
         this.initSideMenu()
-        RetrofitClient.init(this)
     }
 
 

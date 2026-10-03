@@ -1,6 +1,7 @@
 package com.lcmm.sysbar.android.models
 
 import com.lcmm.sysbar.android.enums.OrderType
+import com.lcmm.sysbar.android.enums.ProductType
 import java.time.LocalDateTime
 
 
@@ -14,5 +15,6 @@ data class PreparationQueue(
     val comment: String?,
     val orderType: OrderType?,
     val createdAt: LocalDateTime,
-    val customer: Customer?
+    val customer: Customer?,
+    val productType: ProductType?
 )
