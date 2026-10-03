@@ -1,5 +1,6 @@
 package com.lcmm.sysbar.android.services
 
+import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializationContext
@@ -17,8 +18,19 @@ object RetrofitClient {
     //private const val BASE_URL = "http://192.168.1.68:8080/sysbar/api/"
     private const val BASE_URL = "http://10.0.2.2:8080/sysbar/api/"
     private const val API_KEY = "Us73mPtWRFhtcqm57Jf7VI5pmsT7KzN5kM5mYJDZn2sdp0zerPy3Zu06z36KelX1"
+    private lateinit var localStorage: LocalStorageService
 
-    // Create an Interceptor to add the API key to the header
+    /**
+     * Initializes the Retrofit client with the given context.
+     */
+    fun init(context: Context) {
+        localStorage = LocalStorageService(context.applicationContext)
+    }
+
+
+    /**
+     * Interceptor to add the API key to every request's header.
+     */
     private val apiKeyInterceptor = Interceptor { chain ->
         val newRequest = chain.request().newBuilder()
             .addHeader("API-Key", API_KEY) // Add API key in Authorization header
@@ -26,12 +38,19 @@ object RetrofitClient {
         chain.proceed(newRequest)
     }
 
-    // Use the Interceptor in OkHttpClient
-    private val client = OkHttpClient.Builder()
-        .addInterceptor(apiKeyInterceptor)
-        .build()
+    /**
+     * Builds the OkHttpClient with the API key interceptor and authentication interceptor.
+     */
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor(apiKeyInterceptor)
+            .addInterceptor(AuthInterceptor(localStorage))
+            .build()
+    }
 
-
+    /**
+     * Creates a Gson instance with a custom deserializer for LocalDateTime.
+     */
     val gson: Gson? = GsonBuilder()
         .registerTypeAdapter(LocalDateTime::class.java, object : JsonDeserializer<LocalDateTime> {
             override fun deserialize(
@@ -44,6 +63,9 @@ object RetrofitClient {
         })
         .create()
 
+    /**
+     * Builds the Retrofit instance with the base URL, client, and Gson converter.
+     */
     private val retrofit: Retrofit by lazy {
         Retrofit.Builder()
             .baseUrl(BASE_URL)

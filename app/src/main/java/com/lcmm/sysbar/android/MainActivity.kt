@@ -15,6 +15,7 @@ import androidx.navigation.ui.NavigationUI
 import androidx.navigation.ui.NavigationUI.navigateUp
 import com.lcmm.sysbar.android.databinding.ActivityMainBinding
 import com.lcmm.sysbar.android.models.User
+import com.lcmm.sysbar.android.services.RetrofitClient
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -36,6 +37,7 @@ class MainActivity : AppCompatActivity() {
         this.initToolbar()
         this.initDrawer()
         this.initSideMenu()
+        RetrofitClient.init(this)
     }
 
 

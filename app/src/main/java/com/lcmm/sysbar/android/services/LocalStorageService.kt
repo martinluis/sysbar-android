@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.google.gson.Gson
 import com.lcmm.sysbar.android.models.User
+import androidx.core.content.edit
 
 class LocalStorageService(context: Context) {
 
@@ -15,10 +16,10 @@ class LocalStorageService(context: Context) {
      *
      */
     fun setActiveUser(user: User) {
-        val editor = prefs.edit()
-        val userJson = Gson().toJson(user)
-        editor.putString(activeUserKey, userJson)
-        editor.apply()
+        prefs.edit {
+            val userJson = Gson().toJson(user)
+            putString(activeUserKey, userJson)
+        }
     }
 
     /**
