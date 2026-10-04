@@ -64,13 +64,13 @@ class MainActivity : AppCompatActivity() {
      * Navigate to the Access fragment.
      */
     private fun navigateToAccess() {
-        navController.navigate(R.id.action_global_accessFragment)
+        navController.navigateWithAnimation(R.id.action_global_accessFragment)
     }
 
     /**
      * Navigate to the Home fragment.
      */
     private fun navigateToHome() {
-        navController.navigate(R.id.action_global_homeFragment)
+        navController.navigateWithAnimation(R.id.action_global_homeFragment)
     }
 }
