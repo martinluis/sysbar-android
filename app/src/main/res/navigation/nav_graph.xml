@@ -54,5 +54,15 @@
         android:label="fragment_process_order"
         tools:layout="@layout/fragment_process_order" />
 
+    <action
+        android:id="@+id/action_global_accessFragment"
+        app:destination="@id/accessFragment"
+        app:popUpTo="@id/nav_graph"
+        app:popUpToInclusive="true" />
+    <action
+        android:id="@+id/action_global_homeFragment"
+        app:destination="@id/homeFragment"
+        app:popUpTo="@id/nav_graph"
+        app:popUpToInclusive="true" />
 
 </navigation>

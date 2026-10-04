@@ -12,8 +12,7 @@ import com.lcmm.sysbar.android.MainActivity
 import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.databinding.FragmentHomeBinding
 import com.lcmm.sysbar.android.enums.Role
-import com.lcmm.sysbar.android.models.User
-import com.lcmm.sysbar.android.navigateForward
+import com.lcmm.sysbar.android.navigateWithAnimation
 import com.lcmm.sysbar.android.services.LocalStorageService
 import com.lcmm.sysbar.android.utils.SecurityUtils
 
@@ -79,19 +78,19 @@ class HomeFragment : Fragment() {
      */
     private fun initListeners() {
         binding.tablesItem.setOnClickListener {
-            navController.navigateForward(R.id.action_homeFragment_to_tablesFragment, null)
+            navController.navigateWithAnimation(R.id.action_homeFragment_to_tablesFragment, null)
         }
         binding.kitchenItem.setOnClickListener {
             val bundle = Bundle().apply {
                 putString("type", "FOOD")
             }
-            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, bundle)
+            navController.navigateWithAnimation(R.id.action_homeFragment_to_orderProcessFragment, bundle)
         }
         binding.barItem.setOnClickListener {
             val bundle = Bundle().apply {
                 putString("type", "DRINK")
             }
-            navController.navigateForward(R.id.action_homeFragment_to_orderProcessFragment, bundle)
+            navController.navigateWithAnimation(R.id.action_homeFragment_to_orderProcessFragment, bundle)
         }
     }
 

@@ -15,7 +15,7 @@ import com.google.android.flexbox.FlexboxLayoutManager
 import com.lcmm.sysbar.android.components.TableItemView
 import com.lcmm.sysbar.android.databinding.FragmentTablesBinding
 import com.lcmm.sysbar.android.models.Table
-import com.lcmm.sysbar.android.navigateForward
+import com.lcmm.sysbar.android.navigateWithAnimation
 import com.lcmm.sysbar.android.services.LocalStorageService
 import com.lcmm.sysbar.android.viewModel.TableViewModel
 
@@ -77,7 +77,7 @@ class TablesFragment : Fragment() {
     private fun handleSelectTable(table: Table){
         table.id?.let { id ->
             val action = TablesFragmentDirections.actionTablesFragmentToOrderFragment(id)
-            navController.navigateForward(action)
+            navController.navigateWithAnimation(action)
         }
     }
 

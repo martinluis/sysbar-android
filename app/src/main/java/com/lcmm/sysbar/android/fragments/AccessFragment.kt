@@ -15,7 +15,7 @@ import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.databinding.FragmentAccessBinding
 import com.lcmm.sysbar.android.models.ErrorResponse
 import com.lcmm.sysbar.android.models.User
-import com.lcmm.sysbar.android.navigateForward
+import com.lcmm.sysbar.android.navigateWithAnimation
 import com.lcmm.sysbar.android.services.LocalStorageService
 import com.lcmm.sysbar.android.utils.ErrorHandler
 import com.lcmm.sysbar.android.viewModel.UserViewModel
@@ -99,7 +99,7 @@ class AccessFragment : Fragment() {
         user.let {
             localStorageService.setActiveUser(user)
             if (navController.currentDestination?.id == R.id.accessFragment) {
-                navController.navigateForward(R.id.action_accessFragment_to_homeFragment, null)
+                navController.navigateWithAnimation(R.id.action_accessFragment_to_homeFragment, null)
             }
         }
     }
