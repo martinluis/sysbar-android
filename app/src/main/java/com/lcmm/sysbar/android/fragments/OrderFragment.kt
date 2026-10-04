@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.lcmm.sysbar.android.MainActivity
 import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.components.OrderSummaryActionsListener
 import com.lcmm.sysbar.android.databinding.FragmentOrderBinding
@@ -23,6 +24,7 @@ import com.lcmm.sysbar.android.models.Order
 import com.lcmm.sysbar.android.models.OrderItem
 import com.lcmm.sysbar.android.models.Table
 import com.lcmm.sysbar.android.services.LocalStorageService
+import com.lcmm.sysbar.android.utils.MessageUtils
 import com.lcmm.sysbar.android.viewModel.OrderViewModel
 import com.lcmm.sysbar.android.viewModel.ProductViewModel
 import com.lcmm.sysbar.android.viewModel.TableViewModel
@@ -153,7 +155,7 @@ class OrderFragment : Fragment() {
                 result?.onSuccess {
                     showPrintMessage()
                 }?.onFailure { error ->
-                    Toast.makeText(context, "Print Failed: ${error.message}", Toast.LENGTH_LONG).show()
+                    MessageUtils.show(binding.root, requireContext(), "Print Failed: ${error.message}", true)
                 }
             }
         }
@@ -170,36 +172,12 @@ class OrderFragment : Fragment() {
         return Order(null, user!!,this.table!!, mutableListOf() ,OrderType.LOCAL, OrderStatus.ACTIVE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)
     }
 
-
+    /**
+     *
+     */
     private fun showPrintMessage() {
-        val snackbar = com.google.android.material.snackbar.Snackbar.make(
-            binding.root,
-            "El ticket se ha impreso",
-            com.google.android.material.snackbar.Snackbar.LENGTH_SHORT
-        )
-
-        snackbar.setBackgroundTint(ContextCompat.getColor(requireContext(), R.color.success))
-        snackbar.setTextColor(android.graphics.Color.WHITE)
-
-        val view = snackbar.view
-        // SAFE CAST to avoid the LinearLayout crash
-        val params = view.layoutParams as? ViewGroup.MarginLayoutParams
-
-        params?.let {
-            // If the root is LinearLayout, gravity is handled differently,
-            // but we can at least try to set margins or center it if possible.
-            // For true Top/Center, consider wrapping your fragment_order.xml in a FrameLayout.
-            if (it is android.widget.FrameLayout.LayoutParams) {
-                it.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-                it.width = ViewGroup.LayoutParams.WRAP_CONTENT
-                it.topMargin = 0
-            }
-            view.layoutParams = it
-        }
-
-        snackbar.show()
+        MessageUtils.show(binding.root, requireContext(), "El ticket se ha impreso")
         orderViewModel.resetPrintStatus()
     }
-
 
 }

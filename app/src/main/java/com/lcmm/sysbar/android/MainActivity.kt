@@ -46,6 +46,15 @@ class MainActivity : AppCompatActivity() {
         binding.headerTitleText.setOnClickListener { navigateToHome() }
     }
 
+
+    /**
+     * Show a dialog with the given message.
+     */
+    fun showDialog(message: String) {
+       binding.appMsgText.text = message
+       binding.appMsgText.visibility = android.view.View.VISIBLE
+    }
+
     /**
      * Handle the Up button in the action bar.
      */
