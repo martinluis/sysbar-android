@@ -9,8 +9,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -53,7 +55,7 @@ class OrderFragment : Fragment() {
 
 
     /**
-     *
+     * Inflates the layout for the fragment
      */
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentOrderBinding.inflate(inflater, container, false)
@@ -65,7 +67,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Initializes the view
      */
     private fun initView() {
         navController = findNavController()
@@ -74,7 +76,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Initializes the listeners for the view
      */
     private fun initView(order: Order) {
         this.order = order
@@ -82,7 +84,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Initializes the listeners for the view
      */
     private fun initListeners() {
         val orderSummaryViewListener = object: OrderSummaryActionsListener {
@@ -117,7 +119,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Initializes the observers for the view model
      */
     private fun initObservers() {
         orderViewModel.orderLiveData.observe(viewLifecycleOwner) { order ->
@@ -152,6 +154,19 @@ class OrderFragment : Fragment() {
             }
         }
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                orderViewModel.changeTableSuccess.collect { success ->
+                    if (success) {
+                        MessageUtils.show(binding.root, requireContext(), "Se cambió de mesa correctamente")
+                    } else {
+                        MessageUtils.show(binding.root, requireContext(), "Error al intentar cambiar de mesa", true
+                        )
+                    }
+                }
+            }
+        }
+
         productViewModel.productLiveData.observe(requireActivity()) { product ->
             val orderItem = OrderItem(
                 null, product.id, product.name, product.price, 1
@@ -180,7 +195,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Shows the table selection dialog
      */
     private fun showTableSelectionDialog() {
         val dialog = TableSelectionDialog(
@@ -194,14 +209,22 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Handles the selection of a new table for the order
      */
     private fun handleSelectedChangeTable(table: Table) {
+        order.let { currentOrder ->
+            if (currentOrder?.id != null) {
+                orderViewModel.changeTable(currentOrder, table)
+            } else {
+                MessageUtils.show(binding.root, requireContext(), "No hay orden activa para cambiar de mesa", true)
+            }
+        }
+
 
     }
 
     /**
-     *
+     * Creates an empty order
      */
     private fun createEmptyOrder(): Order{
         val user = localStorageService.getActiveUser()
@@ -209,7 +232,7 @@ class OrderFragment : Fragment() {
     }
 
     /**
-     *
+     * Shows a message indicating the ticket has been printed
      */
     private fun showPrintMessage() {
         MessageUtils.show(binding.root, requireContext(), "El ticket se ha impreso")
