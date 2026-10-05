@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -16,8 +15,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
-import com.lcmm.sysbar.android.MainActivity
-import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.components.OrderSummaryActionsListener
 import com.lcmm.sysbar.android.components.TableSelectionDialog
 import com.lcmm.sysbar.android.databinding.FragmentOrderBinding
@@ -36,30 +33,33 @@ import java.math.BigDecimal
 
 class OrderFragment : Fragment() {
 
+    // Binding del layout de la pantalla de orden.
     private var _binding: FragmentOrderBinding? = null
     private val binding get() = _binding!!
 
+    // ViewModels compartidos por la pantalla.
     private val orderViewModel: OrderViewModel by viewModels()
     private val tableViewModel: TableViewModel by viewModels()
     private lateinit var productViewModel: ProductViewModel
 
+    // Servicios y navegación.
     private lateinit var localStorageService: LocalStorageService
     private lateinit var navController: NavController
-    private var allTables: List<Table> = emptyList()
 
+    // Estado de la pantalla.
+    private var allTables: List<Table> = emptyList()
     private var table: Table? = null
     private var order: Order? = null
 
-    // This will retrieve the userId passed via Safe Args
+    // Parámetros de navegación.
     private val args: OrderFragmentArgs by navArgs()
-
 
     /**
      * Inflates the layout for the fragment
      */
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentOrderBinding.inflate(inflater, container, false)
-        (activity as AppCompatActivity?)!!.supportActionBar!!.show()
+        (activity as AppCompatActivity?)?.supportActionBar?.show()
         initView()
         initListeners()
         initObservers()
@@ -81,41 +81,49 @@ class OrderFragment : Fragment() {
     private fun initView(order: Order) {
         this.order = order
         binding.orderSummaryView.setOrder(order)
+        updateOrderActionButtons()
     }
 
     /**
      * Initializes the listeners for the view
      */
     private fun initListeners() {
-        val orderSummaryViewListener = object: OrderSummaryActionsListener {
+        val orderSummaryViewListener = object : OrderSummaryActionsListener {
             override fun onConfirmButtonClick() {
                 val orderItems = binding.orderSummaryView.getNewItems()
                 val orderItemsFiltered = orderItems.filter { it.quantity > 0 }
-                if (orderItemsFiltered.isNotEmpty()) {
-                    if (order?.id == null) {
-                        order?.items = orderItemsFiltered.toMutableList()
-                        orderViewModel.createOrder(order!!)
-                    }
-                    else {
-                        orderViewModel.addItemsToOrder(order?.id!!, orderItemsFiltered)
-                    }
-                    binding.printTicketButton.isEnabled=true
-                    binding.moveTableButton.isEnabled=true
+
+                if (orderItemsFiltered.isEmpty()) {
+                    return
                 }
+
+                if (order?.id == null) {
+                    order = order ?: createEmptyOrder()
+                    order?.items = orderItemsFiltered.toMutableList()
+                    orderViewModel.createOrder(order!!)
+                } else {
+                    orderViewModel.addItemsToOrder(order?.id!!, orderItemsFiltered)
+                }
+
+                updateOrderActionButtons()
             }
 
             override fun onCancelButtonClick() {
-               binding.orderSummaryView.removeNewItems()
+                binding.orderSummaryView.removeNewItems()
             }
         }
+
         binding.orderSummaryView.setOrderSummaryActionsListener(orderSummaryViewListener)
+
         binding.printTicketButton.setOnClickListener {
-            order?.id?.let { orderId -> orderViewModel.printTicket(orderId) }
+            order?.id?.let { orderId ->
+                orderViewModel.printTicket(orderId)
+            }
         }
+
         binding.moveTableButton.setOnClickListener {
             tableViewModel.fetchTables()
         }
-
     }
 
     /**
@@ -128,28 +136,28 @@ class OrderFragment : Fragment() {
 
         orderViewModel.errorLiveData.observe(viewLifecycleOwner) { error ->
             if (error.errorCodes != null && error.errorCodes!!.isNotEmpty()) {
-                if (error.errorCodes!!.contains("table.without.active.order")){
-                    val order = createEmptyOrder()
-                    binding.printTicketButton.isEnabled=false
-                    binding.moveTableButton.isEnabled=false
-                    initView(order)
+                if (error.errorCodes!!.contains("table.without.active.order")) {
+                    val emptyOrder = createEmptyOrder()
+                    binding.printTicketButton.isEnabled = false
+                    binding.moveTableButton.isEnabled = false
+                    initView(emptyOrder)
                 }
             }
         }
 
-        tableViewModel.tableLiveData.observe(viewLifecycleOwner) { table ->
-            this.table = table
-            orderViewModel.getByTable( table.id!! )
+        tableViewModel.tableLiveData.observe(viewLifecycleOwner) { selectedTable ->
+            this.table = selectedTable
+            orderViewModel.getByTable(selectedTable.id ?: return@observe)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            orderViewModel.orderState.collect { result ->
-                result?.onSuccess { order ->
-                    initView(order)
-                }
-                result?.onFailure { exception ->
-                    // Handle failure (e.g., show an error message)
-                    Toast.makeText(context, "Error creating order: ${exception.message}", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                orderViewModel.orderState.collect { result ->
+                    result?.onSuccess { updatedOrder ->
+                        initView(updatedOrder)
+                    }?.onFailure { exception ->
+                        Toast.makeText(context, "Error creando/actualizando la orden: ${exception.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -160,8 +168,7 @@ class OrderFragment : Fragment() {
                     if (success) {
                         MessageUtils.show(binding.root, requireContext(), "Se cambió de mesa correctamente")
                     } else {
-                        MessageUtils.show(binding.root, requireContext(), "Error al intentar cambiar de mesa", true
-                        )
+                        MessageUtils.show(binding.root, requireContext(), "Error al intentar cambiar de mesa", true)
                     }
                 }
             }
@@ -169,18 +176,23 @@ class OrderFragment : Fragment() {
 
         productViewModel.productLiveData.observe(requireActivity()) { product ->
             val orderItem = OrderItem(
-                null, product.id, product.name, product.price, 1
+                null,
+                product.id,
+                product.name,
+                product.price,
+                1
             )
             binding.orderSummaryView.addItem(orderItem)
         }
 
-
         viewLifecycleOwner.lifecycleScope.launch {
-            orderViewModel.printStatus.collect { result ->
-                result?.onSuccess {
-                    showPrintMessage()
-                }?.onFailure { error ->
-                    MessageUtils.show(binding.root, requireContext(), "Print Failed: ${error.message}", true)
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                orderViewModel.printStatus.collect { result ->
+                    result?.onSuccess {
+                        showPrintMessage()
+                    }?.onFailure { error ->
+                        MessageUtils.show(binding.root, requireContext(), "Print Failed: ${error.message}", true)
+                    }
                 }
             }
         }
@@ -190,7 +202,7 @@ class OrderFragment : Fragment() {
             showTableSelectionDialog()
         }
 
-        // Call to services after init the observers
+        // Se dispara la carga inicial de la mesa recibida por argumentos.
         tableViewModel.getTable(args.tableId)
     }
 
@@ -198,10 +210,12 @@ class OrderFragment : Fragment() {
      * Shows the table selection dialog
      */
     private fun showTableSelectionDialog() {
+        if (allTables.isEmpty()) return
+
         val dialog = TableSelectionDialog(
             tables = allTables,
-            onTableSelected = { table ->
-                handleSelectedChangeTable(table)
+            onTableSelected = { selectedTable ->
+                handleSelectedChangeTable(selectedTable)
             },
             onDismissRequest = {}
         )
@@ -212,27 +226,47 @@ class OrderFragment : Fragment() {
      * Handles the selection of a new table for the order
      */
     private fun handleSelectedChangeTable(table: Table) {
-        order.let { currentOrder ->
-            if (currentOrder?.id != null) {
-                orderViewModel.changeTable(currentOrder, table)
-            } else {
-                MessageUtils.show(binding.root, requireContext(), "No hay orden activa para cambiar de mesa", true)
-            }
+        val currentOrder = order ?: run {
+            MessageUtils.show(binding.root, requireContext(), "No hay orden activa para cambiar de mesa", true)
+            return
         }
 
-
+        if (currentOrder.id != null) {
+            orderViewModel.changeTable(currentOrder, table)
+        } else {
+            MessageUtils.show(binding.root, requireContext(), "No hay orden activa para cambiar de mesa", true)
+        }
     }
 
     /**
      * Creates an empty order
      */
-    private fun createEmptyOrder(): Order{
+    private fun createEmptyOrder(): Order {
         val user = localStorageService.getActiveUser()
-        return Order(null, user!!,this.table!!, mutableListOf() ,OrderType.LOCAL, OrderStatus.ACTIVE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)
+        return Order(
+            null,
+            user!!,
+            table!!,
+            mutableListOf(),
+            OrderType.LOCAL,
+            OrderStatus.ACTIVE,
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            BigDecimal.ZERO
+        )
     }
 
     /**
      * Shows a message indicating the ticket has been printed
+     */
+    private fun updateOrderActionButtons() {
+        val hasActiveOrder = order?.id != null
+        binding.printTicketButton.isEnabled = hasActiveOrder
+        binding.moveTableButton.isEnabled = hasActiveOrder
+    }
+
+    /**
+     * Muestra el mensaje de ticket impreso y limpia el estado.
      */
     private fun showPrintMessage() {
         MessageUtils.show(binding.root, requireContext(), "El ticket se ha impreso")

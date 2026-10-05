@@ -16,38 +16,41 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class OrderViewModel : ViewModel() {
 
-
+    // Servicios de Retrofit inyectados por una instancia singleton del cliente.
     private val orderService = RetrofitClient.orderService
     private val printService = RetrofitClient.printService
 
-    val orderState: StateFlow<Result<Order>?>
-        field = MutableStateFlow<Result<Order>?>(null)
+    // Estado público inmutable para que la UI observe el resultado de las operaciones del pedido.
+    private val _orderState = MutableStateFlow<Result<Order>?>(null)
+    val orderState: StateFlow<Result<Order>?> = _orderState.asStateFlow()
 
-    val printStatus: StateFlow<Result<Unit>?>
-        field = MutableStateFlow<Result<Unit>?>(null)
+    // Estado público inmutable para el resultado de la impresión.
+    private val _printStatus = MutableStateFlow<Result<Unit>?>(null)
+    val printStatus: StateFlow<Result<Unit>?> = _printStatus.asStateFlow()
 
-    private val _changeTableSuccess = MutableSharedFlow<Boolean>()
+    // Evento de una sola vez para notificar cambio de mesa.
+    private val _changeTableSuccess = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
     val changeTableSuccess = _changeTableSuccess.asSharedFlow()
 
-    // LiveData to hold the list of tables
+    // LiveData para mantener el pedido actual y los errores de la consulta.
     val orderLiveData = MutableLiveData<Order>()
-
-    // LiveData to hold errors or loading state
     val errorLiveData = MutableLiveData<ErrorResponse>()
 
     /**
-     *  Fetch users from the API
+     *  Fetch order by table ID
      */
     fun getByTable(tableId: Long) {
         viewModelScope.launch {
             try {
-                val order = orderService.findByTable(tableId)
-                orderLiveData.postValue(order)
-            }
-            catch (e: Exception) {
+                val order = withContext(Dispatchers.IO) {
+                    orderService.findByTable(tableId)
+                }
+                orderLiveData.value = order
+            } catch (e: Exception) {
                 ErrorHandler.handleError(errorLiveData, e)
             }
         }
@@ -59,13 +62,10 @@ class OrderViewModel : ViewModel() {
     fun addItemsToOrder(orderId: Long, orderItems: List<OrderItem>) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Make the POST request
                 val response = orderService.addItems(orderId, orderItems)
-                // Emit the success result
-                orderState.value = Result.success(response)
+                _orderState.value = Result.success(response)
             } catch (e: Exception) {
-                // Emit the failure result
-                orderState.value = Result.failure(e)
+                _orderState.value = Result.failure(e)
             }
         }
     }
@@ -76,13 +76,10 @@ class OrderViewModel : ViewModel() {
     fun createOrder(order: Order) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Make the POST request
                 val response = orderService.create(order)
-                // Emit the success result
-                orderState.value = Result.success(response)
+                _orderState.value = Result.success(response)
             } catch (e: Exception) {
-                // Emit the failure result
-                orderState.value = Result.failure(e)
+                _orderState.value = Result.failure(e)
             }
         }
     }
@@ -93,15 +90,15 @@ class OrderViewModel : ViewModel() {
     fun changeTable(order: Order, table: Table) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val response = orderService.changeTable(order.id!!, table.id!!)
-                _changeTableSuccess.emit(true)
-                orderState.value = Result.success(response)
+                val response = orderService.changeTable(order.id ?: return@launch, table.id ?: return@launch)
+                _changeTableSuccess.tryEmit(true)
+                _orderState.value = Result.success(response)
             } catch (e: Exception) {
-                _changeTableSuccess.emit(false)
+                _changeTableSuccess.tryEmit(false)
+                _orderState.value = Result.failure(e)
             }
         }
     }
-
 
     /**
      * Print the ticket for an order
@@ -111,13 +108,12 @@ class OrderViewModel : ViewModel() {
             try {
                 val response = printService.printTicket(orderId)
                 if (response.isSuccessful) {
-                    printStatus.value = Result.success(Unit)
+                    _printStatus.value = Result.success(Unit)
                 } else {
-                    // You can use your ErrorHandler or create a custom exception
-                    printStatus.value = Result.failure(Exception("Server error: ${response.code()}"))
+                    _printStatus.value = Result.failure(Exception("Server error: ${response.code()}"))
                 }
             } catch (e: Exception) {
-                printStatus.value = Result.failure(e)
+                _printStatus.value = Result.failure(e)
             }
         }
     }
@@ -126,6 +122,6 @@ class OrderViewModel : ViewModel() {
      * Reset the print status to null after handling it in the UI
      */
     fun resetPrintStatus() {
-        printStatus.value = null
+        _printStatus.value = null
     }
 }
