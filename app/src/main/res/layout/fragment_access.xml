@@ -45,7 +45,7 @@
                 </com.google.android.material.textfield.TextInputLayout>
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/accessButton"
-                    style="@style/OutlinedButtonPrimary"
+                    style="@style/FilledButtonPrimary"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:layout_marginTop="10dp"

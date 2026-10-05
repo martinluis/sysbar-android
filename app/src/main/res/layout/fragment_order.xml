@@ -31,14 +31,14 @@
             app:isRound="false">
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/moveTableButton"
-                style="@style/OutlinedButtonPrimary"
+                style="@style/FilledButtonPrimary"
                 android:layout_width="200dp"
                 android:layout_height="50dp"
                 android:layout_marginEnd="20dp"
                 android:text="@string/order_button_change" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/printTicketButton"
-                style="@style/OutlinedButtonPrimary"
+                style="@style/FilledButtonPrimary"
                 android:layout_width="200dp"
                 android:layout_height="50dp"
                 android:text="@string/order_button_print_ticket" />
