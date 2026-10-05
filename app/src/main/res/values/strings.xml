@@ -32,6 +32,8 @@
 
     <!-- TABLE -->
     <string name="table_personal">Personal</string>
+    <string name="table_selection_title">Seleccionar mesa</string>
+    <string name="table_selection_empty">No hay mesas disponibles</string>
 
     <!-- ORDER -->
     <string name="order_button_print_ticket">Imprimir Ticket</string>
@@ -60,5 +62,8 @@
     <string name="mock_text_medium">Medium Text</string>
     <string name="mock_text_long">Long text for internal testing</string>
     <string name="mock_text_extra_long">Very Long long text for internal testing and validate other fields</string>
+    <string name="table_dummy_text">Mesa 1</string>
+    <string name="table_status_dummy_text">Disponible</string>
+    <string name="select_table_dummy_text">Seleccionar</string>
 
 </resources>

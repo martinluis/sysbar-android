@@ -17,6 +17,7 @@ import androidx.navigation.fragment.navArgs
 import com.lcmm.sysbar.android.MainActivity
 import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.components.OrderSummaryActionsListener
+import com.lcmm.sysbar.android.components.TableSelectionDialog
 import com.lcmm.sysbar.android.databinding.FragmentOrderBinding
 import com.lcmm.sysbar.android.enums.OrderStatus
 import com.lcmm.sysbar.android.enums.OrderType
@@ -42,6 +43,7 @@ class OrderFragment : Fragment() {
 
     private lateinit var localStorageService: LocalStorageService
     private lateinit var navController: NavController
+    private var allTables: List<Table> = emptyList()
 
     private var table: Table? = null
     private var order: Order? = null
@@ -95,6 +97,8 @@ class OrderFragment : Fragment() {
                     else {
                         orderViewModel.addItemsToOrder(order?.id!!, orderItemsFiltered)
                     }
+                    binding.printTicketButton.isEnabled=true
+                    binding.moveTableButton.isEnabled=true
                 }
             }
 
@@ -106,6 +110,10 @@ class OrderFragment : Fragment() {
         binding.printTicketButton.setOnClickListener {
             order?.id?.let { orderId -> orderViewModel.printTicket(orderId) }
         }
+        binding.moveTableButton.setOnClickListener {
+            tableViewModel.fetchTables()
+        }
+
     }
 
     /**
@@ -120,6 +128,8 @@ class OrderFragment : Fragment() {
             if (error.errorCodes != null && error.errorCodes!!.isNotEmpty()) {
                 if (error.errorCodes!!.contains("table.without.active.order")){
                     val order = createEmptyOrder()
+                    binding.printTicketButton.isEnabled=false
+                    binding.moveTableButton.isEnabled=false
                     initView(order)
                 }
             }
@@ -160,8 +170,34 @@ class OrderFragment : Fragment() {
             }
         }
 
+        tableViewModel.tablesLiveData.observe(requireActivity()) { tables ->
+            allTables = tables
+            showTableSelectionDialog()
+        }
+
         // Call to services after init the observers
         tableViewModel.getTable(args.tableId)
+    }
+
+    /**
+     *
+     */
+    private fun showTableSelectionDialog() {
+        val dialog = TableSelectionDialog(
+            tables = allTables,
+            onTableSelected = { table ->
+                handleSelectedChangeTable(table)
+            },
+            onDismissRequest = {}
+        )
+        dialog.show(childFragmentManager, "TableSelectionDialog")
+    }
+
+    /**
+     *
+     */
+    private fun handleSelectedChangeTable(table: Table) {
+
     }
 
     /**
@@ -179,5 +215,6 @@ class OrderFragment : Fragment() {
         MessageUtils.show(binding.root, requireContext(), "El ticket se ha impreso")
         orderViewModel.resetPrintStatus()
     }
+
 
 }
