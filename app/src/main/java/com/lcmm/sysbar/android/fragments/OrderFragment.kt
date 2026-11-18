@@ -23,6 +23,7 @@ import com.lcmm.sysbar.android.enums.OrderType
 import com.lcmm.sysbar.android.models.Order
 import com.lcmm.sysbar.android.models.OrderItem
 import com.lcmm.sysbar.android.models.Table
+import com.lcmm.sysbar.android.models.User
 import com.lcmm.sysbar.android.services.LocalStorageService
 import com.lcmm.sysbar.android.utils.MessageUtils
 import com.lcmm.sysbar.android.viewModel.OrderViewModel
@@ -35,7 +36,9 @@ class OrderFragment : Fragment() {
 
     // Binding del layout de la pantalla de orden.
     private var _binding: FragmentOrderBinding? = null
-    private val binding get() = _binding!!
+    private val binding get() = checkNotNull(_binding) {
+        "FragmentOrderBinding accessed before onCreateView or after onDestroyView"
+    }
 
     // ViewModels compartidos por la pantalla.
     private val orderViewModel: OrderViewModel by viewModels()
@@ -50,6 +53,7 @@ class OrderFragment : Fragment() {
     private var allTables: List<Table> = emptyList()
     private var table: Table? = null
     private var order: Order? = null
+    private var initialTableLoaded = false
 
     // Parámetros de navegación.
     private val args: OrderFragmentArgs by navArgs()
@@ -64,6 +68,11 @@ class OrderFragment : Fragment() {
         initListeners()
         initObservers()
         return binding.root
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
     }
 
     /**
@@ -98,14 +107,35 @@ class OrderFragment : Fragment() {
                 }
 
                 if (order?.id == null) {
-                    order = order ?: createEmptyOrder()
-                    order?.items = orderItemsFiltered.toMutableList()
-                    orderViewModel.createOrder(order!!)
+                    val user = localStorageService.getActiveUser()
+                    val selectedTable = table
+
+                    if (user == null) {
+                        MessageUtils.show(binding.root, requireContext(), "No hay un usuario activo", true)
+                        return
+                    }
+
+                    if (selectedTable == null) {
+                        MessageUtils.show(binding.root, requireContext(), "La mesa todavía no está disponible", true)
+                        return
+                    }
+
+                    val newOrder = createEmptyOrder(user, selectedTable).copy(
+                        items = orderItemsFiltered.toMutableList()
+                    )
+                    order = newOrder
+                    orderViewModel.createOrder(newOrder)
                 } else {
-                    orderViewModel.addItemsToOrder(order?.id!!, orderItemsFiltered)
+                    val orderId = order?.id
+                    if (orderId == null) {
+                        MessageUtils.show(binding.root, requireContext(), "La orden no tiene un identificador válido", true)
+                        return
+                    }
+                    orderViewModel.addItemsToOrder(orderId, orderItemsFiltered)
                 }
 
                 updateOrderActionButtons()
+                MessageUtils.show(binding.root, requireContext(), "Se confirmó la orden")
             }
 
             override fun onCancelButtonClick() {
@@ -135,9 +165,13 @@ class OrderFragment : Fragment() {
         }
 
         orderViewModel.errorLiveData.observe(viewLifecycleOwner) { error ->
-            if (error.errorCodes != null && error.errorCodes!!.isNotEmpty()) {
-                if (error.errorCodes!!.contains("table.without.active.order")) {
-                    val emptyOrder = createEmptyOrder()
+            val errorCodes = error.errorCodes.orEmpty()
+            if ("table.without.active.order" in errorCodes) {
+                val user = localStorageService.getActiveUser()
+                val selectedTable = table
+
+                if (user != null && selectedTable != null) {
+                    val emptyOrder = createEmptyOrder(user, selectedTable)
                     binding.printTicketButton.isEnabled = false
                     binding.moveTableButton.isEnabled = false
                     initView(emptyOrder)
@@ -147,7 +181,12 @@ class OrderFragment : Fragment() {
 
         tableViewModel.tableLiveData.observe(viewLifecycleOwner) { selectedTable ->
             this.table = selectedTable
-            orderViewModel.getByTable(selectedTable.id ?: return@observe)
+            val tableId = selectedTable.id
+            if (tableId == null) {
+                MessageUtils.show(binding.root, requireContext(), "La mesa no tiene un identificador válido", true)
+                return@observe
+            }
+            orderViewModel.getByTable(tableId)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -157,6 +196,9 @@ class OrderFragment : Fragment() {
                         initView(updatedOrder)
                     }?.onFailure { exception ->
                         Toast.makeText(context, "Error creando/actualizando la orden: ${exception.message}", Toast.LENGTH_SHORT).show()
+                    }
+                    if (result != null) {
+                        orderViewModel.resetOrderState()
                     }
                 }
             }
@@ -174,13 +216,13 @@ class OrderFragment : Fragment() {
             }
         }
 
-        productViewModel.productLiveData.observe(requireActivity()) { product ->
+        productViewModel.productLiveData.observe(viewLifecycleOwner) { product ->
             val orderItem = OrderItem(
-                null,
-                product.id,
-                product.name,
-                product.price,
-                1
+                itemId = null,
+                productId = product.id,
+                productName = product.name,
+                productPrice = product.price,
+                quantity = 1
             )
             binding.orderSummaryView.addItem(orderItem)
         }
@@ -197,13 +239,16 @@ class OrderFragment : Fragment() {
             }
         }
 
-        tableViewModel.tablesLiveData.observe(requireActivity()) { tables ->
+        tableViewModel.tablesLiveData.observe(viewLifecycleOwner) { tables ->
             allTables = tables
             showTableSelectionDialog()
         }
 
         // Se dispara la carga inicial de la mesa recibida por argumentos.
-        tableViewModel.getTable(args.tableId)
+        if (!initialTableLoaded) {
+            initialTableLoaded = true
+            tableViewModel.getTable(args.tableId)
+        }
     }
 
     /**
@@ -231,28 +276,35 @@ class OrderFragment : Fragment() {
             return
         }
 
-        if (currentOrder.id != null) {
-            orderViewModel.changeTable(currentOrder, table)
-        } else {
+        val orderId = currentOrder.id
+        if (orderId == null) {
             MessageUtils.show(binding.root, requireContext(), "No hay orden activa para cambiar de mesa", true)
+            return
         }
+
+        val tableId = table.id
+        if (tableId == null) {
+            MessageUtils.show(binding.root, requireContext(), "La mesa seleccionada no es válida", true)
+            return
+        }
+
+        orderViewModel.changeTable(currentOrder, table)
     }
 
     /**
      * Creates an empty order
      */
-    private fun createEmptyOrder(): Order {
-        val user = localStorageService.getActiveUser()
+    private fun createEmptyOrder(user: User, selectedTable: Table): Order {
         return Order(
-            null,
-            user!!,
-            table!!,
-            mutableListOf(),
-            OrderType.LOCAL,
-            OrderStatus.ACTIVE,
-            BigDecimal.ZERO,
-            BigDecimal.ZERO,
-            BigDecimal.ZERO
+            id = null,
+            user = user,
+            table = selectedTable,
+            items = mutableListOf(),
+            orderType = OrderType.LOCAL,
+            status = OrderStatus.ACTIVE,
+            subtotal = BigDecimal.ZERO,
+            total = BigDecimal.ZERO,
+            discount = BigDecimal.ZERO
         )
     }
 

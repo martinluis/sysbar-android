@@ -124,4 +124,11 @@ class OrderViewModel : ViewModel() {
     fun resetPrintStatus() {
         _printStatus.value = null
     }
+
+    /**
+     * Reset the order operation status after handling it in the UI
+     */
+    fun resetOrderState() {
+        _orderState.value = null
+    }
 }
