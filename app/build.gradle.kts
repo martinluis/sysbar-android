@@ -13,6 +13,29 @@ configure<ApplicationExtension> {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
+    }
+
+    flavorDimensions += "environment"
+
+    productFlavors {
+        create("development") {
+            dimension = "environment"
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"http://10.0.2.2:8080/sysbar/api/\""
+            )
+        }
+
+        create("production") {
+            dimension = "environment"
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"https://sysbar-host.local:8080/sysbar/api/\""
+            )
+        }
     }
 
     defaultConfig {

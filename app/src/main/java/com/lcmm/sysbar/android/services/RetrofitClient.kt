@@ -12,14 +12,13 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.lang.reflect.Type
 import java.time.LocalDateTime
+import com.lcmm.sysbar.android.BuildConfig
 
 class RetrofitClient(context: Context) {
 
-    //private const val BASE_URL = "http://192.168.1.68:8080/sysbar/api/"
     private val localStorage = LocalStorageService(context.applicationContext)
 
     companion object {
-        private const val BASE_URL = "http://10.0.2.2:8080/sysbar/api/"
         private const val API_KEY = "Us73mPtWRFhtcqm57Jf7VI5pmsT7KzN5kM5mYJDZn2sdp0zerPy3Zu06z36KelX1"
         private var instance: RetrofitClient? = null
 
@@ -101,7 +100,7 @@ class RetrofitClient(context: Context) {
      */
     private val retrofit: Retrofit by lazy {
         Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(BuildConfig.API_BASE_URL)
             .client(client)  // Attach the client with interceptor and ApiKey
             .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
