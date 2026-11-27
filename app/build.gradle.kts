@@ -33,7 +33,7 @@ configure<ApplicationExtension> {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"https://sysbar-host.local:8080/sysbar/api/\""
+                "\"https://desktop-h1m7hj9.local:8080/sysbar/api/\""
             )
         }
     }
