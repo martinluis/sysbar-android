@@ -9,7 +9,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.LinearLayoutCompat
-import androidx.lifecycle.Observer
+import androidx.core.content.withStyledAttributes
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -22,10 +22,8 @@ import com.lcmm.sysbar.android.utils.StringUtils
 import com.lcmm.sysbar.android.utils.ViewUtils
 import com.lcmm.sysbar.android.viewModel.OrderSummaryViewModel
 import java.math.BigDecimal
-import androidx.core.content.withStyledAttributes
 
-
-class OrderSummaryView@JvmOverloads constructor(
+class OrderSummaryView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
@@ -40,17 +38,11 @@ class OrderSummaryView@JvmOverloads constructor(
     private val orderSummary: LinearLayoutCompat
 
     private var summaryActionsListener: OrderSummaryActionsListener? = null
-    private var orderItemAdapter: OrderItemAdapter? = null
-    private lateinit var viewModel: OrderSummaryViewModel
+    private val orderItemAdapter: OrderItemAdapter
+    private var viewModel: OrderSummaryViewModel? = null
     private var order: Order? = null
-
-    private val attributes = context.obtainStyledAttributes(attrs, R.styleable.OrderSummaryView, defStyleAttr, 0)
     private var isReadOnly = false
 
-
-    /**
-     *
-     */
     init {
         LayoutInflater.from(context).inflate(R.layout.order_summary_view, this, true)
 
@@ -58,188 +50,123 @@ class OrderSummaryView@JvmOverloads constructor(
         cancelButton = findViewById(R.id.cancelButton)
         titleText = findViewById(R.id.titleText)
         totalText = findViewById(R.id.summaryTotalText)
-        recyclerView =  findViewById(R.id.orderItemsList)
-        orderFooter =  findViewById(R.id.orderFooter)
-        orderSummary =  findViewById(R.id.orderSummary)
+        recyclerView = findViewById(R.id.orderItemsList)
+        orderFooter = findViewById(R.id.orderFooter)
+        orderSummary = findViewById(R.id.orderSummary)
 
         context.withStyledAttributes(attrs, R.styleable.OrderSummaryView, defStyleAttr, 0) {
-            isReadOnly = attributes.getBoolean(R.styleable.CustomView_isRound, false)
-
+            isReadOnly = getBoolean(R.styleable.OrderSummaryView_isReadOnly, false)
         }
-        initListeners()
-        initViewModel()
-    }
-
-    /**
-     *
-     */
-    @SuppressLint("NotifyDataSetChanged")
-    private fun initView(order: Order){
 
         if (isReadOnly) {
             orderFooter.visibility = GONE
         }
 
-        titleText.text = order.table.name
-
-        val items = order.items?.toMutableList() ?: mutableListOf()
-
-        // Set up the OrderItem list with Adapter
         recyclerView.layoutManager = LinearLayoutManager(context)
-        orderItemAdapter = OrderItemAdapter(items) { position ->
-            items.removeAt(position)
-            updateView()
+        recyclerView.addItemDecoration(DividerItemDecoration(context, DividerItemDecoration.VERTICAL))
+
+        orderItemAdapter = OrderItemAdapter(mutableListOf()) { position ->
+            orderItemAdapter.removeAt(position)
+            updateSummaryState()
         }
         recyclerView.adapter = orderItemAdapter
-        val dividerItemDecoration = DividerItemDecoration(context, DividerItemDecoration.VERTICAL)
-        recyclerView.addItemDecoration(dividerItemDecoration)
 
-        updateView()
+        initListeners()
+        initViewModel()
     }
 
     private fun initViewModel() {
-        // Use the ViewModelProvider to get the ViewModel scoped to the parent (Activity/Fragment)
-        val activity = context as? AppCompatActivity
-        activity?.let {
-            // ViewModelProvider will give you a ViewModel that is tied to the Activity's lifecycle
-            viewModel = ViewModelProvider(it)[OrderSummaryViewModel::class.java]
-            viewModel.orderSummary.observe(it, Observer {
-                updateView()
-            })
+        val activity = context as? AppCompatActivity ?: return
+        val vm = ViewModelProvider(activity)[OrderSummaryViewModel::class.java]
+        viewModel = vm
+        vm.orderSummary.observe(activity) {
+            updateSummaryState()
         }
     }
 
-    /**
-     *
-     */
-    private fun initListeners(){
+    private fun initListeners() {
         confirmButton.setOnClickListener {
-            // Notify the parent when the button is clicked
             summaryActionsListener?.onConfirmButtonClick()
         }
 
         cancelButton.setOnClickListener {
-            // Notify the parent when the button is clicked
             summaryActionsListener?.onCancelButtonClick()
         }
     }
 
-    /**
-     * Method to set the callback listener
-     */
     fun setOrderSummaryActionsListener(listener: OrderSummaryActionsListener) {
         this.summaryActionsListener = listener
     }
 
-    /**
-     * Setter method to pass the object after the view is initialized
-     */
     fun setOrder(order: Order) {
         this.order = order
-        initView(order)
+        titleText.text = order.table.name
+        val items = order.items?.toMutableList() ?: mutableListOf()
+        orderItemAdapter.submitItems(items)
+        updateSummaryState()
     }
 
-    /**
-     *
-     */
-    fun addItem(item: OrderItem){
-        val itemsList = getNewItems().toMutableList()
-        val foundItem = itemsList.find { it.productId == item.productId && it.comment.isEmpty() }
-        if (foundItem!=null) {
-            foundItem.quantity += item.quantity
-            val index = itemsList.indexOfFirst { it == foundItem}
-            itemsList[index] = foundItem
-        }
-        else{
-            orderItemAdapter?.addItem(item)
-        }
-        updateView()
-
-        // Move to index location of the item
-        getNewItems().forEachIndexed { index, it ->
-           if (it.productId == item.productId) {
-               recyclerView.post {
-                   recyclerView.scrollToPosition(index)
-               }
-               return
-           }
+    fun addItem(item: OrderItem) {
+        val currentItems = orderItemAdapter.getItems()
+        val existingIndex = currentItems.indexOfFirst {
+            it.itemId == null && it.productId == item.productId && it.comment.isEmpty()
         }
 
+        if (existingIndex >= 0) {
+            currentItems[existingIndex].quantity += item.quantity
+            orderItemAdapter.notifyItemChanged(existingIndex)
+            recyclerView.post { recyclerView.scrollToPosition(existingIndex) }
+        } else {
+            orderItemAdapter.addItem(item)
+            val targetIndex = orderItemAdapter.itemCount - 1
+            if (targetIndex >= 0) {
+                recyclerView.post { recyclerView.scrollToPosition(targetIndex) }
+            }
+        }
+
+        updateSummaryState()
     }
 
-    /**
-     *
-     */
-    @SuppressLint("NotifyDataSetChanged")
-    fun removeNewItems(){
-        val newItems = getNewItems() as MutableList
-        orderItemAdapter?.getItems()?.removeAll(newItems)
-        updateView()
-    }
-
-    /**
-     *
-     */
-    fun getNewItems(): List<OrderItem>{
-        val items = orderItemAdapter?.getItems()
-        items?.let {
-            return items.filter { it.itemId == null }
+    fun removeNewItems() {
+        val removed = orderItemAdapter.removeNewItems()
+        if (removed) {
+            updateSummaryState()
         }
-        return listOf()
     }
 
-    /**
-     *
-     */
-    private fun getAllItems(): List<OrderItem>{
-        val items = orderItemAdapter?.getItems()
-        items?.let {
-            return items
-        }
-        return listOf()
+    fun getNewItems(): List<OrderItem> {
+        return orderItemAdapter.getItems().filter { it.itemId == null }
     }
 
-    /**
-     *
-     */
-    private fun getTotalFromItems(items: List<OrderItem>): String{
+    private fun getAllItems(): List<OrderItem> {
+        return orderItemAdapter.getItems()
+    }
+
+    private fun getTotalFromItems(items: List<OrderItem>): String {
         var total = BigDecimal.ZERO
-        items.forEach {
-            total = total.add(it.getTotal())
+        for (item in items) {
+            total = total.add(item.getTotal())
         }
         return StringUtils.decimalToCurrencyFormat(total)
     }
 
-    /**
-     *
-     */
-    @SuppressLint("NotifyDataSetChanged")
-    private fun updateView() {
-        orderItemAdapter?.notifyDataSetChanged()
+    private fun updateSummaryState() {
         totalText.text = getTotalFromItems(getAllItems())
-        val newItemsFiltered = getNewItems().filter { it.quantity > 0 }
-        ViewUtils.toggleButton(context, confirmButton, newItemsFiltered.isNotEmpty(), R.color.success)
-        ViewUtils.toggleButton(context, cancelButton, newItemsFiltered.isNotEmpty(), R.color.warning)
+        val hasNewItems = getNewItems().any { it.quantity > 0 }
+        ViewUtils.toggleButton(context, confirmButton, hasNewItems, R.color.success)
+        ViewUtils.toggleButton(context, cancelButton, hasNewItems, R.color.warning)
     }
-
 }
 
-/**
- * Adapter for list of OrderItems in Summary
- */
-class OrderItemAdapter(private var items: MutableList<OrderItem>, private val onItemDelete: (Int) -> Unit) : RecyclerView.Adapter<OrderItemAdapter.OrderItemViewHolder>() {
+class OrderItemAdapter(
+    private val items: MutableList<OrderItem>,
+    private val onItemDelete: (Int) -> Unit
+) : RecyclerView.Adapter<OrderItemAdapter.OrderItemViewHolder>() {
 
-    // ViewHolder that holds the reference to the custom view
     class OrderItemViewHolder(val orderItemView: OrderItemView) : RecyclerView.ViewHolder(orderItemView)
 
-    /**
-     *
-     */
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): OrderItemViewHolder {
-        // Inflate the custom view and return the ViewHolder
         val itemView = OrderItemView(parent.context)
-
-        // manually set the CustomView's size - this is what I was missing
         itemView.layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -247,45 +174,50 @@ class OrderItemAdapter(private var items: MutableList<OrderItem>, private val on
         return OrderItemViewHolder(itemView)
     }
 
-    /**
-     *
-     */
     override fun onBindViewHolder(holder: OrderItemViewHolder, position: Int) {
         val item = items[position]
         holder.orderItemView.bindData(item)
-        // Set the delete button listener
         holder.orderItemView.setDeleteClickListener {
-            onItemDelete(position)
+            val currentPos = holder.bindingAdapterPosition
+            if (currentPos != RecyclerView.NO_POSITION) {
+                onItemDelete(currentPos)
+            }
         }
     }
 
-    /**
-     *
-     */
-    override fun getItemCount(): Int {
-        return items.size
+    override fun getItemCount(): Int = items.size
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun submitItems(newItems: List<OrderItem>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
     }
 
-    /**
-     *
-     */
     fun addItem(item: OrderItem) {
         items.add(item)
-        notifyItemInserted(items.size + 1)  // New item added at the end of newItemList
+        notifyItemInserted(items.lastIndex)
     }
 
-    /**
-     *
-     */
-    fun getItems(): MutableList<OrderItem>{
-        return items
+    fun removeAt(position: Int) {
+        if (position in items.indices) {
+            items.removeAt(position)
+            notifyItemRemoved(position)
+        }
     }
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun removeNewItems(): Boolean {
+        val changed = items.removeAll { it.itemId == null }
+        if (changed) {
+            notifyDataSetChanged()
+        }
+        return changed
+    }
+
+    fun getItems(): MutableList<OrderItem> = items
 }
 
-
-/**
- *
- */
 interface OrderSummaryActionsListener {
     fun onConfirmButtonClick()
     fun onCancelButtonClick()

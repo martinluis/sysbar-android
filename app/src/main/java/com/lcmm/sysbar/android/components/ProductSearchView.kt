@@ -22,12 +22,12 @@ import com.lcmm.sysbar.android.viewModel.ProductViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * TODO: document your custom view class.
- */
 class SearchProductView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -36,130 +36,102 @@ class SearchProductView @JvmOverloads constructor(
 
     private lateinit var recyclerView: RecyclerView
     private lateinit var filterEditText: EditText
-    private lateinit var productItemAdapter: ProductItemAdapter
     private lateinit var filterRadioGroup: RadioGroup
-   
-
-
     private lateinit var productViewModel: ProductViewModel
 
-    init {
-        // Inflate the custom layout
-        LayoutInflater.from(context).inflate(R.layout.product_search_view, this, true)
+    private val productItemAdapter = ProductItemAdapter(emptyList()) { product ->
+        productViewModel.addProductToOrder(product)
+    }
 
+    init {
+        LayoutInflater.from(context).inflate(R.layout.product_search_view, this, true)
         initView()
         initListeners()
         initViewModels()
     }
 
-    /**
-     *
-     */
     private fun initView() {
         recyclerView = findViewById(R.id.recyclerView)
         filterEditText = findViewById(R.id.filterEditText)
         filterRadioGroup = findViewById(R.id.filterRadioGroup)
 
-        val flexboxLayoutManager = FlexboxLayoutManager(context)
-        flexboxLayoutManager.flexWrap = FlexWrap.WRAP  // Allow wrapping
+        val flexboxLayoutManager = FlexboxLayoutManager(context).apply {
+            flexWrap = FlexWrap.WRAP
+        }
         recyclerView.layoutManager = flexboxLayoutManager
+        recyclerView.adapter = productItemAdapter
     }
 
-    /**
-     *
-     */
     private fun initListeners() {
-        // Set up text change listener for filtering items
         filterEditText.addTextChangedListener { editable ->
-            val query = editable.toString()
-            productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId)
+            val query = editable?.toString().orEmpty()
+            productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = 250L)
         }
 
-        // Optionally, you can filter only when the "Enter" key is pressed
         filterEditText.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                val query = filterEditText.text.toString()
-                productItemAdapter.filter(query,  filterRadioGroup.checkedRadioButtonId)
+                val query = filterEditText.text?.toString().orEmpty()
+                productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = 0L)
                 true
             } else {
                 false
             }
         }
 
-        filterRadioGroup.setOnCheckedChangeListener { _, _ ->
-            productItemAdapter.filter("",  filterRadioGroup.checkedRadioButtonId)
+        filterRadioGroup.setOnCheckedChangeListener { _, checkedId ->
+            val query = filterEditText.text?.toString().orEmpty()
+            productItemAdapter.filter(query, checkedId, debounceMs = 0L)
         }
     }
 
-    /**
-     *
-     */
     private fun initViewModels() {
-        // Use the ViewModelProvider to get the ViewModel scoped to the parent (Activity/Fragment)
-        val activity = context as? AppCompatActivity
-        activity?.let {
-            // ViewModel for Product
-            productViewModel = ViewModelProvider(it)[ProductViewModel::class.java]
-            productViewModel.productsLiveData.observe(it) { products ->
-                handleProductsResponse(products)
-            }
-            productViewModel.fetchProducts()
-
+        val activity = context as? AppCompatActivity ?: return
+        productViewModel = ViewModelProvider(activity)[ProductViewModel::class.java]
+        productViewModel.productsLiveData.observe(activity) { products ->
+            handleProductsResponse(products)
         }
+        productViewModel.fetchProducts()
     }
 
-    /**
-     *
-     */
     private fun handleProductsResponse(products: List<Product>) {
-        // Initialize the productItemAdapter and set it to the RecyclerView
-        productItemAdapter = ProductItemAdapter(products) { product ->
-            productViewModel.addProductToOrder(product)
-        }
-        recyclerView.adapter = productItemAdapter
+        productItemAdapter.submitProducts(products)
+        val query = filterEditText.text?.toString().orEmpty()
+        productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = 0L)
     }
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        productItemAdapter.clear()
+    }
 }
 
-
-// ItemAdapter.kt
-class ProductItemAdapter(private var items: List<Product>, private val onClickListener: (Product) -> Unit) : RecyclerView.Adapter<ProductItemAdapter.ProductItemViewHolder>() {
+class ProductItemAdapter(
+    private var items: List<Product>,
+    private val onClickListener: (Product) -> Unit
+) : RecyclerView.Adapter<ProductItemAdapter.ProductItemViewHolder>() {
 
     private var filteredItems: List<Product> = items
-    private val coroutineScope = CoroutineScope(Dispatchers.Main)
-    private var kepPressJob: Job? = null
+    private val adapterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var filterJob: Job? = null
 
-
-    // ViewHolder that holds the reference to the custom view
     class ProductItemViewHolder(val productItemView: ProductItemView) : RecyclerView.ViewHolder(productItemView)
 
-    /**
-     *
-     */
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProductItemViewHolder {
-        // Inflate the custom view and return the ViewHolder
         val itemView = ProductItemView(parent.context)
 
-        // Set FlexboxLayoutParams instead of the default LayoutParams
         val layoutParams = FlexboxLayoutManager.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
-        // Set margins
-        val scale = 2
-        val marginSize = 5.0f
-        val dpAsPixels = (marginSize * scale + 0.5f).toInt()
-        layoutParams.setMargins(dpAsPixels, dpAsPixels, dpAsPixels, dpAsPixels)
-
+        val scale = parent.resources.displayMetrics.density
+        val marginPx = (5.0f * scale + 0.5f).toInt()
+        layoutParams.setMargins(marginPx, marginPx, marginPx, marginPx)
         itemView.layoutParams = layoutParams
 
         return ProductItemViewHolder(itemView)
     }
 
-    /**
-     *
-     */
     override fun onBindViewHolder(holder: ProductItemViewHolder, position: Int) {
         val item = filteredItems[position]
         holder.productItemView.bindData(item)
@@ -168,36 +140,50 @@ class ProductItemAdapter(private var items: List<Product>, private val onClickLi
         }
     }
 
-    /**
-     *
-     */
-    override fun getItemCount(): Int {
-        return filteredItems.size
+    override fun getItemCount(): Int = filteredItems.size
+
+    @SuppressLint("NotifyDataSetChanged")
+    fun submitProducts(newItems: List<Product>) {
+        items = newItems
+        filteredItems = newItems
+        notifyDataSetChanged()
     }
 
-    // Filter method to update the displayed items
     @SuppressLint("NotifyDataSetChanged")
-    fun filter(query: String, option: Int) {
-        val currentFilteredItems = filteredItems
-        filteredItems = items
-        when (option) {
-            R.id.drinkRadioButton -> { filteredItems = items.filter { it.type == ProductType.DRINK } }
-            R.id.foodRadioButton -> { filteredItems = items.filter { it.type == ProductType.FOOD } }
-        }
+    fun filter(query: String, option: Int, debounceMs: Long = 250L) {
+        filterJob?.cancel()
+        val snapshotItems = items
+        val previousFiltered = filteredItems
+        val trimmedQuery = query.trim()
 
-        if (query.isNotEmpty() && query.length > 1) {
-            kepPressJob?.cancel()
-            kepPressJob = coroutineScope.launch {
-                delay(500)
-                filteredItems = filteredItems.filter { it.name.contains(query, ignoreCase = true) }
-                if (filteredItems != currentFilteredItems) {
-                    notifyDataSetChanged()
+        filterJob = adapterScope.launch {
+            if (debounceMs > 0L && trimmedQuery.isNotEmpty()) {
+                delay(debounceMs)
+            }
+
+            val result = withContext(Dispatchers.Default) {
+                val byType = when (option) {
+                    R.id.drinkRadioButton -> snapshotItems.filter { it.type == ProductType.DRINK }
+                    R.id.foodRadioButton -> snapshotItems.filter { it.type == ProductType.FOOD }
+                    else -> snapshotItems
+                }
+
+                if (trimmedQuery.isNotEmpty()) {
+                    byType.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
+                } else {
+                    byType
                 }
             }
-        }else {
-            if (filteredItems != currentFilteredItems) {
+
+            if (result != previousFiltered) {
+                filteredItems = result
                 notifyDataSetChanged()
             }
         }
+    }
+
+    fun clear() {
+        filterJob?.cancel()
+        adapterScope.cancel()
     }
 }

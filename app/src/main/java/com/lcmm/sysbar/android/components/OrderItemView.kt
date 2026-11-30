@@ -16,8 +16,7 @@ import com.lcmm.sysbar.android.models.OrderItem
 import com.lcmm.sysbar.android.utils.StringUtils
 import com.lcmm.sysbar.android.viewModel.OrderSummaryViewModel
 
-
-class OrderItemView@JvmOverloads constructor(
+class OrderItemView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
@@ -34,15 +33,11 @@ class OrderItemView@JvmOverloads constructor(
     private val editButton: ImageButton
 
     private val statusBar: View
+    private val actionsContainer: ConstraintLayout
 
     private lateinit var orderItem: OrderItem
+    private var viewModel: OrderSummaryViewModel? = null
 
-    private lateinit var viewModel: OrderSummaryViewModel
-
-
-    /**
-     *
-     */
     init {
         LayoutInflater.from(context).inflate(R.layout.order_item_view, this, true)
 
@@ -55,6 +50,7 @@ class OrderItemView@JvmOverloads constructor(
         deleteButton = findViewById(R.id.deleteButton)
         editButton = findViewById(R.id.editButton)
         statusBar = findViewById(R.id.statusBar)
+        actionsContainer = findViewById(R.id.actionsContainer)
 
         val args = context.obtainStyledAttributes(attrs, R.styleable.OrderItemView, defStyleAttr, 0)
         args.recycle()
@@ -63,105 +59,83 @@ class OrderItemView@JvmOverloads constructor(
         initViewModel()
     }
 
-    /**
-     *
-     */
     @SuppressLint("SetTextI18n")
     private fun initView() {
         addButton.setOnClickListener {
+            if (!::orderItem.isInitialized) return@setOnClickListener
             orderItem.quantity++
-            quantityText.text = orderItem.quantity.toString()
-            viewModel.updateOrderSummary("")
+            refreshItemTexts()
+            viewModel?.updateOrderSummary("")
         }
 
         subtractButton.setOnClickListener {
+            if (!::orderItem.isInitialized) return@setOnClickListener
             orderItem.quantity--
             if (orderItem.quantity < 0) {
                 orderItem.quantity = 0
             }
-            quantityText.text = orderItem.quantity.toString()
-            viewModel.updateOrderSummary("")
+            refreshItemTexts()
+            viewModel?.updateOrderSummary("")
         }
 
         editButton.setOnClickListener {
+            if (!::orderItem.isInitialized) return@setOnClickListener
             showEditPopup()
         }
     }
 
-    /**
-     *
-     */
     @SuppressLint("SetTextI18n")
-    fun bindData(orderItem: OrderItem){
-        this.orderItem = orderItem
+    private fun refreshItemTexts() {
         quantityText.text = orderItem.quantity.toString()
-        productText.text = orderItem.productName
-        totalText.text = StringUtils.decimalToCurrencyFormat( orderItem.getTotal() )
+        totalText.text = StringUtils.decimalToCurrencyFormat(orderItem.getTotal())
         commentText.text = orderItem.comment
         commentText.visibility = if (orderItem.comment.isEmpty()) View.GONE else View.VISIBLE
-        if (orderItem.itemId != null && orderItem.itemId != 0L) {
+    }
+
+    fun bindData(orderItem: OrderItem) {
+        this.orderItem = orderItem
+        productText.text = orderItem.productName
+        refreshItemTexts()
+
+        val itemId = orderItem.itemId
+        if (itemId != null && itemId != 0L) {
             setupConfirmedItems()
-        }
-        else {
+        } else {
             setupUnconfirmedItems()
         }
     }
 
-    /**
-     *
-     */
     private fun setupConfirmedItems() {
-        val actionsContainer = findViewById<ConstraintLayout>(R.id.actionsContainer)
         actionsContainer.visibility = View.GONE
         quantityText.setTextColor(context.getColor(R.color.black))
         statusBar.setBackgroundColor(context.getColor(R.color.success))
     }
 
-    /**
-     *
-     */
     private fun setupUnconfirmedItems() {
-        val actionsContainer = findViewById<ConstraintLayout>(R.id.actionsContainer)
         actionsContainer.visibility = View.VISIBLE
         quantityText.setTextColor(context.getColor(R.color.success))
         statusBar.setBackgroundColor(context.getColor(R.color.alert))
     }
 
-    /**
-     *
-     */
     private fun initViewModel() {
-        // Use the ViewModelProvider to get the ViewModel scoped to the parent (Activity/Fragment)
-        val activity = context as? AppCompatActivity
-        activity?.let {
-            // ViewModelProvider will give you a ViewModel that is tied to the Activity's lifecycle
-            viewModel = ViewModelProvider(it)[OrderSummaryViewModel::class.java]
-        }
+        val activity = context as? AppCompatActivity ?: return
+        viewModel = ViewModelProvider(activity)[OrderSummaryViewModel::class.java]
     }
 
-    /**
-     *
-     */
     fun setDeleteClickListener(listener: OnClickListener) {
         deleteButton.setOnClickListener(listener)
     }
 
-    /**
-     *
-     */
     @SuppressLint("InflateParams")
     private fun showEditPopup() {
-        // Create an instance of your custom PopupWindow
         val customPopup = OrderItemEditPopup(context, orderItem)
 
         customPopup.setOnConfirmClickListener {
             bindData(customPopup.getOrderItem())
             customPopup.dismiss()
-            viewModel.updateOrderSummary("")
+            viewModel?.updateOrderSummary("")
         }
 
-        // Show the popup
         customPopup.showPopup(editButton)
     }
-
 }
