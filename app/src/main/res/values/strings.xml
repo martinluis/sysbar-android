@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">SysBar</string>
+    <string name="app_name">Kali Cafe</string>
 
     <!-- ERROR CODES-->
     <string name="error_generic">Ooops! Algo salio mal</string>
