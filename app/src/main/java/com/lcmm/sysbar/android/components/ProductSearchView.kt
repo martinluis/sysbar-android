@@ -23,10 +23,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 class SearchProductView @JvmOverloads constructor(
     context: Context,
@@ -65,7 +65,8 @@ class SearchProductView @JvmOverloads constructor(
     private fun initListeners() {
         filterEditText.addTextChangedListener { editable ->
             val query = editable?.toString().orEmpty()
-            productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = 250L)
+            val delayMs = if (query.isEmpty()) 0L else 150L
+            productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = delayMs)
         }
 
         filterEditText.setOnEditorActionListener { _, actionId, _ ->
@@ -90,18 +91,21 @@ class SearchProductView @JvmOverloads constructor(
         productViewModel.productsLiveData.observe(activity) { products ->
             handleProductsResponse(products)
         }
-        productViewModel.fetchProducts()
+        productViewModel.fetchProducts(20)
     }
 
     private fun handleProductsResponse(products: List<Product>) {
-        productItemAdapter.submitProducts(products)
         val query = filterEditText.text?.toString().orEmpty()
-        productItemAdapter.filter(query, filterRadioGroup.checkedRadioButtonId, debounceMs = 0L)
+        productItemAdapter.setProductsAndFilter(
+            newItems = products,
+            query = query,
+            option = filterRadioGroup.checkedRadioButtonId
+        )
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        productItemAdapter.clear()
+        productItemAdapter.cancelPendingFilter()
     }
 }
 
@@ -111,79 +115,138 @@ class ProductItemAdapter(
 ) : RecyclerView.Adapter<ProductItemAdapter.ProductItemViewHolder>() {
 
     private var filteredItems: List<Product> = items
-    private val adapterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val adapterJob = SupervisorJob()
+    private val adapterScope = CoroutineScope(adapterJob + Dispatchers.Main.immediate)
     private var filterJob: Job? = null
+    private var itemMarginPx: Int? = null
 
     class ProductItemViewHolder(val productItemView: ProductItemView) : RecyclerView.ViewHolder(productItemView)
 
+    private fun resolveMarginPx(parent: ViewGroup): Int {
+        itemMarginPx?.let { return it }
+        val scale = parent.resources.displayMetrics.density
+        val computed = (5.0f * scale + 0.5f).toInt()
+        itemMarginPx = computed
+        return computed
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProductItemViewHolder {
         val itemView = ProductItemView(parent.context)
+        val marginPx = resolveMarginPx(parent)
 
         val layoutParams = FlexboxLayoutManager.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-
-        val scale = parent.resources.displayMetrics.density
-        val marginPx = (5.0f * scale + 0.5f).toInt()
-        layoutParams.setMargins(marginPx, marginPx, marginPx, marginPx)
+        ).apply {
+            setMargins(marginPx, marginPx, marginPx, marginPx)
+        }
         itemView.layoutParams = layoutParams
 
-        return ProductItemViewHolder(itemView)
+        val holder = ProductItemViewHolder(itemView)
+        itemView.setClickListener {
+            val pos = holder.bindingAdapterPosition
+            if (pos != RecyclerView.NO_POSITION && pos in filteredItems.indices) {
+                onClickListener(filteredItems[pos])
+            }
+        }
+        return holder
     }
 
     override fun onBindViewHolder(holder: ProductItemViewHolder, position: Int) {
-        val item = filteredItems[position]
-        holder.productItemView.bindData(item)
-        holder.productItemView.setClickListener {
-            onClickListener(item)
-        }
+        holder.productItemView.bindData(filteredItems[position])
     }
 
     override fun getItemCount(): Int = filteredItems.size
 
-    @SuppressLint("NotifyDataSetChanged")
-    fun submitProducts(newItems: List<Product>) {
-        items = newItems
-        filteredItems = newItems
-        notifyDataSetChanged()
-    }
+    private data class FilterResult(
+        val items: List<Product>,
+        val hasChanged: Boolean,
+        val isAppend: Boolean,
+        val previousSize: Int
+    )
 
-    @SuppressLint("NotifyDataSetChanged")
-    fun filter(query: String, option: Int, debounceMs: Long = 250L) {
-        filterJob?.cancel()
-        val snapshotItems = items
-        val previousFiltered = filteredItems
-        val trimmedQuery = query.trim()
+    private fun applyFilterResult(result: FilterResult) {
+        if (!result.hasChanged) return
+        val previousSize = result.previousSize
+        filteredItems = result.items
 
-        filterJob = adapterScope.launch {
-            if (debounceMs > 0L && trimmedQuery.isNotEmpty()) {
-                delay(debounceMs)
-            }
-
-            val result = withContext(Dispatchers.Default) {
-                val byType = when (option) {
-                    R.id.drinkRadioButton -> snapshotItems.filter { it.type == ProductType.DRINK }
-                    R.id.foodRadioButton -> snapshotItems.filter { it.type == ProductType.FOOD }
-                    else -> snapshotItems
-                }
-
-                if (trimmedQuery.isNotEmpty()) {
-                    byType.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
-                } else {
-                    byType
-                }
-            }
-
-            if (result != previousFiltered) {
-                filteredItems = result
-                notifyDataSetChanged()
-            }
+        if (result.isAppend) {
+            notifyItemRangeInserted(previousSize, result.items.size - previousSize)
+        } else {
+            @SuppressLint("NotifyDataSetChanged")
+            notifyDataSetChanged()
         }
     }
 
-    fun clear() {
+    fun setProductsAndFilter(newItems: List<Product>, query: String, option: Int) {
         filterJob?.cancel()
-        adapterScope.cancel()
+        items = newItems
+        val currentFiltered = filteredItems
+        val normalizedQuery = query.trim().lowercase()
+
+        filterJob = adapterScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                evaluateFilter(newItems, currentFiltered, normalizedQuery, option)
+            }
+            applyFilterResult(result)
+        }
+    }
+
+    fun filter(query: String, option: Int, debounceMs: Long = 120L) {
+        filterJob?.cancel()
+        val snapshotItems = items
+        val currentFiltered = filteredItems
+        val normalizedQuery = query.trim().lowercase()
+
+        filterJob = adapterScope.launch {
+            if (debounceMs > 0L) {
+                delay(debounceMs.milliseconds)
+            }
+
+            val result = withContext(Dispatchers.Default) {
+                evaluateFilter(snapshotItems, currentFiltered, normalizedQuery, option)
+            }
+            applyFilterResult(result)
+        }
+    }
+
+    private fun evaluateFilter(
+        source: List<Product>,
+        previousFiltered: List<Product>,
+        normalizedQuery: String,
+        option: Int
+    ): FilterResult {
+        val targetType = when (option) {
+            R.id.drinkRadioButton -> ProductType.DRINK
+            R.id.foodRadioButton -> ProductType.FOOD
+            else -> null
+        }
+
+        val nextItems = if (targetType == null && normalizedQuery.isEmpty()) {
+            source
+        } else {
+            source.filter { product ->
+                val matchesType = targetType == null || product.type == targetType
+                val matchesQuery = normalizedQuery.isEmpty() ||
+                        product.name.lowercase().contains(normalizedQuery)
+                matchesType && matchesQuery
+            }
+        }
+
+        val hasChanged = nextItems != previousFiltered
+        val isAppend = hasChanged &&
+                nextItems.size > previousFiltered.size &&
+                previousFiltered.indices.all { idx -> nextItems[idx].id == previousFiltered[idx].id }
+
+        return FilterResult(
+            items = nextItems,
+            hasChanged = hasChanged,
+            isAppend = isAppend,
+            previousSize = previousFiltered.size
+        )
+    }
+
+    fun cancelPendingFilter() {
+        filterJob?.cancel()
     }
 }

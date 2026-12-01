@@ -9,7 +9,6 @@ import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.LinearLayoutCompat
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.lifecycle.ViewModelProvider
 import com.lcmm.sysbar.android.R
 import com.lcmm.sysbar.android.models.OrderItem
@@ -33,7 +32,6 @@ class OrderItemView @JvmOverloads constructor(
     private val editButton: ImageButton
 
     private val statusBar: View
-    private val actionsContainer: ConstraintLayout
 
     private lateinit var orderItem: OrderItem
     private var viewModel: OrderSummaryViewModel? = null
@@ -50,10 +48,6 @@ class OrderItemView @JvmOverloads constructor(
         deleteButton = findViewById(R.id.deleteButton)
         editButton = findViewById(R.id.editButton)
         statusBar = findViewById(R.id.statusBar)
-        actionsContainer = findViewById(R.id.actionsContainer)
-
-        val args = context.obtainStyledAttributes(attrs, R.styleable.OrderItemView, defStyleAttr, 0)
-        args.recycle()
 
         initView()
         initViewModel()
@@ -106,15 +100,22 @@ class OrderItemView @JvmOverloads constructor(
     }
 
     private fun setupConfirmedItems() {
-        actionsContainer.visibility = View.GONE
+        setActionsVisibility(View.GONE)
         quantityText.setTextColor(context.getColor(R.color.black))
         statusBar.setBackgroundColor(context.getColor(R.color.success))
     }
 
     private fun setupUnconfirmedItems() {
-        actionsContainer.visibility = View.VISIBLE
+        setActionsVisibility(View.VISIBLE)
         quantityText.setTextColor(context.getColor(R.color.success))
         statusBar.setBackgroundColor(context.getColor(R.color.alert))
+    }
+
+    private fun setActionsVisibility(visibility: Int) {
+        addButton.visibility = visibility
+        subtractButton.visibility = visibility
+        deleteButton.visibility = visibility
+        editButton.visibility = visibility
     }
 
     private fun initViewModel() {

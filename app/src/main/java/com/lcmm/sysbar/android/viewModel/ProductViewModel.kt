@@ -7,7 +7,9 @@ import com.lcmm.sysbar.android.models.ErrorResponse
 import com.lcmm.sysbar.android.models.Product
 import com.lcmm.sysbar.android.services.RetrofitClient
 import com.lcmm.sysbar.android.utils.ErrorHandler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 class ProductViewModel : ViewModel() {
 
@@ -15,31 +17,28 @@ class ProductViewModel : ViewModel() {
 
     val productLiveData = MutableLiveData<Product>()
 
-    // LiveData to hold the list of users
     val productsLiveData = MutableLiveData<List<Product>>()
 
-    // LiveData to hold errors or loading state
     val errorLiveData = MutableLiveData<ErrorResponse>()
 
-    /**
-     *  Fetch users from the API
-      */
-    fun fetchProducts() {
+    fun fetchProducts(initialBatchSize: Int = 20) {
         viewModelScope.launch {
             try {
                 val products = productService.getAll()
-                productsLiveData.postValue(products)
-            }
-            catch (e: Exception) {
+                if (products.size > initialBatchSize) {
+                    productsLiveData.postValue(products.take(initialBatchSize))
+                    delay(1000L.milliseconds) // To wait for 2 seconds before posting the rest of the products
+                    productsLiveData.postValue(products)
+                } else {
+                    productsLiveData.postValue(products)
+                }
+            } catch (e: Exception) {
                 ErrorHandler.handleError(errorLiveData, e)
             }
         }
     }
 
-    /**
-     *
-     */
-    fun addProductToOrder(product: Product){
+    fun addProductToOrder(product: Product) {
         productLiveData.postValue(product)
     }
 }
